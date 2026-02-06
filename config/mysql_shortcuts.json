@@ -1,0 +1,53 @@
+{
+    "shortcuts": [
+        {
+            "sqlkey": "dbsize",
+            "sql": "SELECT table_schema AS db_name, ROUND(SUM(data_length + index_length) / 1024 / 1024, 2) AS size_mb FROM information_schema.tables {CONDITION} GROUP BY table_schema ORDER BY size_mb DESC",
+            "parameter": "db_name",
+            "condition": " WHERE table_schema=",
+            "describe": "查看数据库大小"
+        },
+        {
+            "sqlkey": "tablesize",
+            "sql": "SELECT table_name, ROUND(data_length/1024/1024,2) data_mb, ROUND(index_length/1024/1024,2) index_mb, table_rows FROM information_schema.tables WHERE table_schema=DATABASE() ORDER BY data_length DESC",
+            "parameter": "table_name",
+            "condition": " AND table_name LIKE",
+            "describe": "查看表大小"
+        },
+        {
+            "sqlkey": "processlist",
+            "sql": "SELECT id, user, host, db, command, time, state, info FROM information_schema.processlist",
+            "parameter": "user",
+            "condition": " WHERE user=",
+            "describe": "查看进程列表"
+        },
+        {
+            "sqlkey": "slowlog",
+            "sql": "SELECT * FROM mysql.slow_log ORDER BY start_time DESC LIMIT 20",
+            "parameter": null,
+            "condition": null,
+            "describe": "查看慢查询日志"
+        },
+        {
+            "sqlkey": "variables",
+            "sql": "SHOW VARIABLES",
+            "parameter": "variable_name",
+            "condition": " LIKE",
+            "describe": "查看系统变量"
+        },
+        {
+            "sqlkey": "status",
+            "sql": "SHOW STATUS",
+            "parameter": "status_name",
+            "condition": " LIKE",
+            "describe": "查看系统状态"
+        },
+        {
+            "sqlkey": "engines",
+            "sql": "SHOW ENGINES",
+            "parameter": null,
+            "condition": null,
+            "describe": "查看存储引擎"
+        }
+    ]
+}

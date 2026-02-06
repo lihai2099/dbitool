@@ -1,0 +1,84 @@
+{
+    "shortcuts": [
+        {
+            "sqlkey": "tabspace",
+            "sql_file": "sql/tablespace.sql",
+            "parameter": "tablespace_name",
+            "condition": " WHERE d.tablespace_name=",
+            "describe": "查看表空间使用情况"
+        },
+        {
+            "sqlkey": "sessions",
+            "sql": "SELECT sid, serial#, username, status, machine, program, TO_CHAR(logon_time, 'YYYY-MM-DD HH24:MI:SS') logon_time FROM v$session WHERE username IS NOT NULL",
+            "parameter": "username",
+            "condition": " AND username=",
+            "describe": "查看用户会话"
+        },
+        {
+            "sqlkey": "locks",
+            "sql": "SELECT s.sid, s.serial#, s.username, o.object_name, o.object_type, DECODE(l.locked_mode, 0,'None', 1,'Null', 2,'Row-S', 3,'Row-X', 4,'Share', 5,'S/Row-X', 6,'Exclusive', TO_CHAR(l.locked_mode)) lock_mode FROM v$locked_object l, dba_objects o, v$session s WHERE l.object_id = o.object_id AND l.session_id = s.sid",
+            "parameter": "username",
+            "condition": " AND s.username=",
+            "describe": "查看锁信息"
+        },
+        {
+            "sqlkey": "longops",
+            "sql": "SELECT sid, serial#, opname, target, ROUND(sofar/totalwork*100,2) percent_done, time_remaining, elapsed_seconds FROM v$session_longops WHERE totalwork > 0 AND sofar <> totalwork",
+            "describe": "查看长时间运行的操作"
+        },
+        {
+            "sqlkey": "invalidobj",
+            "sql": "SELECT owner, object_name, object_type, status FROM dba_objects WHERE status = 'INVALID'",
+            "parameter": "owner",
+            "condition": " AND owner=",
+            "describe": "查看无效对象"
+        },
+        {
+            "sqlkey": "topwait",
+            "sql": "SELECT event, total_waits, time_waited, average_wait FROM v$system_event WHERE event NOT LIKE 'SQL*Net%' ORDER BY time_waited DESC",
+            "describe": "查看系统等待事件"
+        },
+        {
+            "sqlkey": "userinfo",
+            "sql": "SELECT username, user_id, account_status, lock_date, expiry_date, default_tablespace, temporary_tablespace, created FROM dba_users",
+            "parameter": "username",
+            "condition": " WHERE username=",
+            "required": true,
+            "describe": "查询指定用户详细信息（必需参数）"
+        },
+        {
+            "sqlkey": "tabinfo",
+            "sql": "SELECT owner, table_name, tablespace_name, num_rows, blocks, avg_row_len, last_analyzed FROM dba_tables",
+            "parameters": [
+                {
+                    "name": "owner",
+                    "condition": " WHERE owner=",
+                    "required": true
+                },
+                {
+                    "name": "table_name",
+                    "condition": " AND table_name LIKE",
+                    "required": false
+                }
+            ],
+            "describe": "查询表信息（支持多参数：owner table_name）"
+        },
+        {
+            "sqlkey": "objcount",
+            "sql": "SELECT owner, object_type, COUNT(*) cnt FROM dba_objects",
+            "parameters": [
+                {
+                    "name": "owner",
+                    "condition": " WHERE owner=",
+                    "required": false
+                },
+                {
+                    "name": "object_type",
+                    "condition": " AND object_type=",
+                    "required": false
+                }
+            ],
+            "describe": "统计对象数量（支持多参数：owner object_type）"
+        }
+    ]
+}

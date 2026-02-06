@@ -1,0 +1,70 @@
+{
+  "databases": [
+    {
+      "id": 1,
+      "name": "生产Oracle-CDB",
+      "type": "oracle",
+      "host": "192.168.1.100",
+      "port": 1521,
+      "mode": "cdb",
+      "service_name": "ORCL",
+      "username": "sys",
+      "password": "passsword",
+      "sys_mode": "sysdba",
+      "priority": 100,
+      "description": "生产环境CDB根容器"
+    },
+    {
+      "id": 2,
+      "name": "生产Oracle-PDB1",
+      "type": "oracle",
+      "host": "192.168.1.100",
+      "port": 1521,
+      "mode": "pdb",
+      "service_name": "PDB1",
+      "username": "app_user",
+      "password": "passsword",
+      "sys_mode": null,
+      "priority": 50,
+      "description": "生产环境PDB1"
+    },
+    {
+      "id": 3,
+      "name": "生产Oracle-传统模式",
+      "type": "oracle",
+      "host": "192.168.1.102",
+      "port": 1521,
+      "mode": "traditional",
+      "service_name": "ORCL11G",
+      "username": "admin",
+      "password": "passsword",
+      "sys_mode": null,
+      "description": "传统Oracle 11g实例"
+    },
+    {
+      "id": 4,
+      "name": "测试MySQL",
+      "type": "mysql",
+      "host": "192.168.1.101",
+      "port": 3306,
+      "database": "testdb",
+      "username": "root",
+      "password": "passsword",
+      "charset": "utf8mb4",
+      "priority": 80,
+      "description": "测试MySQL数据库"
+    },
+    {
+      "id": 5,
+      "name": "测试PostgreSQL",
+      "type": "postgresql",
+      "host": "127.0.0.1",
+      "port": 5432,
+      "database": "mmapi",
+      "username": "mmapi",
+      "password": "passsword",
+      "sslmode": "prefer",
+      "description": "测试PostgreSQL数据库"
+    }
+  ]
+}
