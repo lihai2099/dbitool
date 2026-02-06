@@ -334,8 +334,9 @@ def main():
                 try:
                     matches = []
                     entries = _load_history_entries(history_file)
-                    # 顺序搜索（最旧的在前）
-                    for entry in entries:
+                    # 如果只查找一条（用于填充），从最新的开始搜索；如果显示所有，保持原顺序
+                    search_entries = reversed(entries) if not show_all else entries
+                    for entry in search_entries:
                         entry = entry.strip()
                         if not entry:
                             continue
