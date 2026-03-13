@@ -44,11 +44,12 @@
 - `sql`：SQL 内容
 - `sql_file`：外部 SQL 文件相对路径（如 `sqls/xxx.sql`）
 - `parameter` / `condition`：可选参数与条件拼接
+- `default`：参数的默认值（当用户命令行未输入该参数时自动使用）
 - `describe`：描述
 - `{CONDITION}`：可选占位符，指定条件插入位置（不需要手动写 WHERE/AND）
 
 多条件可选参数写法（SQL 本身不带 WHERE）：
-- 使用 `parameters` 数组定义多个条件
+- 使用 `parameters` 数组定义多个条件（包含 `name`, `condition`, `required`, `default` 等）
 - 每个 `condition` 以 `AND` 开头（如 `" AND owner="`）
 - 当 SQL 中没有 WHERE 时，会自动把第一个 AND 替换为 WHERE
 
@@ -59,7 +60,7 @@
   "sql": "SELECT owner, object_type, COUNT(*) cnt FROM dba_objects",
   "parameters": [
     { "name": "owner", "condition": " AND owner=", "required": false },
-    { "name": "object_type", "condition": " AND object_type=", "required": false }
+    { "name": "object_type", "condition": " AND object_type=", "required": false, "default": "TABLE" }
   ],
   "describe": "统计对象数量（owner/object_type 可选）"
 }

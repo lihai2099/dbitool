@@ -191,14 +191,15 @@ def main():
         print(f"✗ 连接失败: {e}")
         sys.exit(1)
     
-    # 加载对应的快捷SQL
-    try:
-        shortcuts = config_loader.load_shortcuts(selected_db['type'])
-        if not args.execute and not args.file and not args.silent:
-            print(f"✓ 已加载 {len(shortcuts)} 个快捷SQL命令")
-    except Exception as e:
-        print(f"警告: 加载快捷SQL失败: {e}")
-        shortcuts = []
+    # 加载对应的快捷SQL (仅在交互模式下加载)
+    shortcuts = []
+    if not args.execute and not args.file:
+        try:
+            shortcuts = config_loader.load_shortcuts(selected_db['type'])
+            if not args.silent:
+                print(f"✓ 已加载 {len(shortcuts)} 个快捷SQL命令")
+        except Exception as e:
+            print(f"警告: 加载快捷SQL失败: {e}")
     
     # 应用autocommit配置
     if 'autocommit_dml' in selected_db and selected_db['autocommit_dml']:
@@ -334,8 +335,9 @@ def main():
                 try:
                     matches = []
                     entries = _load_history_entries(history_file)
-                    # 顺序搜索（最旧的在前）
-                    for entry in entries:
+                    # 如果只查找一条（用于填充），从最新的开始搜索；如果显示所有，保持原顺序
+                    search_entries = reversed(entries) if not show_all else entries
+                    for entry in search_entries:
                         entry = entry.strip()
                         if not entry:
                             continue

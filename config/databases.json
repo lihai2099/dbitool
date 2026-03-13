@@ -9,7 +9,7 @@
       "mode": "cdb",
       "service_name": "ORCL",
       "username": "sys",
-      "password": "passsword",
+      "password": "ENC:gAAAAABpsl4QYjdxyCjItZcJIt5C62gcqeafmDi9VR_5nc9870DTg_zXlitiK6jSLQvPxQVydAHyxcScbd7RjalSBpg2-1lPgA==",
       "sys_mode": "sysdba",
       "priority": 100,
       "description": "生产环境CDB根容器"
@@ -23,7 +23,7 @@
       "mode": "pdb",
       "service_name": "PDB1",
       "username": "app_user",
-      "password": "passsword",
+      "password": "ENC:gAAAAABpsl4Q1EekOTjz7pX1FOoebRCUvEl2emAsWcyQxW5T3BDOzO418xFOfW5LyNcmty91hc3yaerpg5MBt1h-Wqjb1bgkWg==",
       "sys_mode": null,
       "priority": 50,
       "description": "生产环境PDB1"
@@ -37,7 +37,7 @@
       "mode": "traditional",
       "service_name": "ORCL11G",
       "username": "admin",
-      "password": "passsword",
+      "password": "ENC:gAAAAABpsl4QOxlVRRXNGeKkxqU7NXngkC2dU8ed8AB8j9y5juVniicYnMgPFRyjvsPtQV1N67c9GexSCosoBOCjrhqfSyQ51g==",
       "sys_mode": null,
       "description": "传统Oracle 11g实例"
     },
@@ -49,7 +49,7 @@
       "port": 3306,
       "database": "testdb",
       "username": "root",
-      "password": "passsword",
+      "password": "ENC:gAAAAABpsl4Q6VVmKxmANKHTSZ2ArDQUsiZNM5blHE7cYt9TMGUWk7CrSPnOV-St9MxO53gdF4wYFx0s5-Nz8JlI5Sjfc8l9dg==",
       "charset": "utf8mb4",
       "priority": 80,
       "description": "测试MySQL数据库"
@@ -62,7 +62,7 @@
       "port": 5432,
       "database": "mmapi",
       "username": "mmapi",
-      "password": "passsword",
+      "password": "ENC:gAAAAABpsl4Q3DlYZt1bbw1tntv0xqmGb5C2CxjwpNKo7lGuWBPAa1gG6-DVTLP2jjl2DczLWmEWR10KNEQa0feLd83hf6KxFw==",
       "sslmode": "prefer",
       "description": "测试PostgreSQL数据库"
     }

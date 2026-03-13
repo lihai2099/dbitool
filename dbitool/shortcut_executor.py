@@ -60,6 +60,10 @@ class ShortcutExecutor:
     
     def _execute_single_param(self, shortcut: Dict, param_value: str, sqlkey: str, show_sql: bool = False) -> bool:
         """执行单参数快捷SQL（向后兼容）"""
+        # 处理默认值
+        if not param_value and 'default' in shortcut:
+            param_value = str(shortcut['default'])
+            
         # 阶段2：检查必需参数
         if shortcut.get('required') and not param_value:
             param_name = shortcut.get('parameter', '参数')
@@ -102,15 +106,21 @@ class ShortcutExecutor:
             # 位置参数格式: active 2024-01-01
             param_values = self._parse_positional_params(params_str, param_configs)
         
-        # 检查必需参数
+        # 检查必需参数并填充默认值
         for param_config in param_configs:
-            if param_config.get('required') and param_config['name'] not in param_values:
-                print(f"\n错误: '{sqlkey}' 命令缺少必需参数 <{param_config['name']}>")
-                param_usage = ' '.join([f"<{p['name']}>" for p in param_configs])
-                print(f"用法: {sqlkey} {param_usage}")
-                if shortcut.get('describe'):
-                    print(f"说明: {shortcut['describe']}")
-                return False
+            param_name = param_config['name']
+            
+            # 如果未提供参数，检查是否有默认值
+            if param_name not in param_values:
+                if 'default' in param_config:
+                    param_values[param_name] = str(param_config['default'])
+                elif param_config.get('required'):
+                    print(f"\n错误: '{sqlkey}' 命令缺少必需参数 <{param_name}>")
+                    param_usage = ' '.join([f"<{p['name']}>" for p in param_configs])
+                    print(f"用法: {sqlkey} {param_usage}")
+                    if shortcut.get('describe'):
+                        print(f"说明: {shortcut['describe']}")
+                    return False
         
         try:
             # 构建SQL
@@ -249,17 +259,27 @@ class ShortcutExecutor:
         - 转义单引号防止SQL错误
         - 括号平衡检查避免子查询误判
         - 支持{CONDITION}占位符显式指定插入位置
-        - Oracle自动UPPER()实现大小写不敏感
+        - Oracle自动UPPER()实现大小写不敏感（仅对字符串参数）
+        - 数字参数自动识别，不加引号和UPPER()
         """
-        # 阶段1修复：转义单引号
-        param_value_escaped = param_value.replace("'", "''")
+        # 判断参数是否为纯数字（整数或浮点数），数字不加引号不做UPPER
+        def _is_numeric(val: str) -> bool:
+            try:
+                float(val)
+                return True
+            except (ValueError, TypeError):
+                return False
+
+        is_numeric_param = _is_numeric(param_value)
+
+        # 阶段1修复：转义单引号（数字不需要转义）
+        param_value_escaped = param_value if is_numeric_param else param_value.replace("'", "''")
         
         # 构建完整的条件（带参数值）
         condition_stripped = condition.strip()
         condition_upper = condition_stripped.upper()
         
-        # 检测是否为Oracle（通过condition中的常见Oracle特征）
-        # 或者通过adapter类型检测
+        # 检测是否为Oracle（通过adapter类型检测）
         is_oracle = False
         try:
             adapter_type = type(self.conn_manager.adapter).__name__
@@ -268,17 +288,20 @@ class ShortcutExecutor:
             pass
         
         # 构建参数值部分
-        if 'LIKE' in condition_upper:
+        if is_numeric_param:
+            # 数字参数：直接裸用，不加引号，不加UPPER()
+            param_part = param_value_escaped
+        elif 'LIKE' in condition_upper:
             param_part = f"'%{param_value_escaped}%'"
         else:
-            # Oracle: 使用UPPER()实现大小写不敏感
+            # Oracle字符串：使用UPPER()实现大小写不敏感
             if is_oracle:
                 param_part = f"UPPER('{param_value_escaped}')"
             else:
                 param_part = f"'{param_value_escaped}'"
         
-        # 如果是Oracle且不是LIKE，需要在列名上也加UPPER()
-        if is_oracle and 'LIKE' not in condition_upper:
+        # 如果是Oracle且不是LIKE且不是数字参数，需要在列名上也加UPPER()
+        if is_oracle and 'LIKE' not in condition_upper and not is_numeric_param:
             # 提取条件中的列名（支持表别名）
             # 例如: " WHERE d.tablespace_name=" -> "d.tablespace_name"
             import re
@@ -398,11 +421,13 @@ class ShortcutExecutor:
                 print("参数:")
                 for param_config in shortcut['parameters']:
                     required_mark = " (必需)" if param_config.get('required') else " (可选)"
-                    print(f"        {param_config['name']}{required_mark}")
+                    default_mark = f", 默认值: {param_config['default']}" if 'default' in param_config else ""
+                    print(f"        {param_config['name']}{required_mark}{default_mark}")
             # 单参数格式
             elif shortcut.get('parameter'):
                 required_mark = " (必需)" if shortcut.get('required') else " (可选)"
-                print(f"参数:   {shortcut['parameter']}{required_mark}")
+                default_mark = f", 默认值: {shortcut['default']}" if 'default' in shortcut else ""
+                print(f"参数:   {shortcut['parameter']}{required_mark}{default_mark}")
             
             # 完整显示SQL，如果是多行则缩进显示
             sql_lines = shortcut['sql'].strip().split('\n')
@@ -416,22 +441,77 @@ class ShortcutExecutor:
             return
         
         print("\n========== 已配置的快捷SQL ==========\n")
-        for shortcut in self.shortcuts:
-            print(f"快捷键: {shortcut['sqlkey']}")
-            print(f"描述:   {shortcut.get('describe', '无描述')}")
+        
+        # 1. 对快捷SQL按 sqlkey 排序
+        sorted_shortcuts = sorted(self.shortcuts, key=lambda x: x.get('sqlkey', '').lower())
+        
+        # 2. 计算各列最大宽度
+        # 第1列: "<sqlkey>" + padding
+        # 第2列: "describe" + padding
+        # 这里预留一定的固定宽度，或者根据当前数据动态计算
+        from .utils import display_width, pad_to_width
+        
+        max_key_width = 0
+        max_desc_width = 0
+        
+        for sc in sorted_shortcuts:
+            k = f"<{sc.get('sqlkey', '')}>"
+            d = sc.get('describe', '无描述')
+            max_key_width = max(max_key_width, display_width(k))
+            max_desc_width = max(max_desc_width, display_width(d))
             
-            # 多参数格式
-            if 'parameters' in shortcut:
-                print("参数:")
-                for param_config in shortcut['parameters']:
-                    required_mark = " (必需)" if param_config.get('required') else " (可选)"
-                    print(f"        {param_config['name']}{required_mark}")
-            # 单参数格式
-            elif shortcut.get('parameter'):
-                required_mark = " (必需)" if shortcut.get('required') else " (可选)"
-                print(f"参数:   {shortcut['parameter']}{required_mark}")
+        # 增加一些内边距
+        key_pad = max_key_width + 2
+        desc_pad = max_desc_width + 2
+        
+        # 为避免过宽，限制最大描述宽度
+        if desc_pad > 40:
+            desc_pad = 40
             
-            print("-" * 60)
+        # 计算每一整行的总宽度 (2组，每组包含 key 和 desc，外加边框和分隔符)
+        # 表格格式: | <key> | desc || <key> | desc |
+        # 我们用字符数精确计算，注意 '| ' 等固定字符的长度，以及 pad_to_width 使用的是显示宽度(display_width)
+        # 实际打印时，len(pad_to_width(text, width)) 不一定等于 width（因为中文占2个宽度但只有一个字符）
+        # 但是对于连字符 '-' 我们只能用 ASCII 字符对齐。
+        # 这里用显示宽度来计算 '-' 的个数。
+        # 结构: "| " (2) + cell1_k + " | " (3) + cell1_d + " || " (4) + cell2_k + " | " (3) + cell2_d + " |" (2)
+        row_format_width = 2 + key_pad + 3 + desc_pad + 4 + key_pad + 3 + desc_pad + 2
+        
+        # 为了保证对齐，我们需要确保内容部分的显示宽度恰好等于 key_pad 和 desc_pad，
+        # 所以外框的总宽度（包括两端的 | 字符）就是 row_format_width + 2 （如果是单独 |...| 的话）
+        # 上面计算的 row_format_width 是整个字符串的显示宽度。我们要打出的 '-' 数量是内部宽度。
+        # 内部宽度 = row_format_width - 2 (减去两边的 '|')
+        inner_width = row_format_width - 2
+        separator = "-" * inner_width
+        
+        # 3. 打印顶栏
+        print(f"|{separator}|")
+        
+        # 4. 按行打印数据（每行2条记录）
+        for i in range(0, len(sorted_shortcuts), 2):
+            # 获取第一条记录
+            sc1 = sorted_shortcuts[i]
+            k1 = f"<{sc1.get('sqlkey', '')}>"
+            d1 = sc1.get('describe', '无描述')
+            # 截断过长的描述 TODO
+                
+            cell1_k = pad_to_width(k1, key_pad)
+            cell1_d = pad_to_width(d1, desc_pad)
+            
+            # 获取第二条记录（可能没有）
+            if i + 1 < len(sorted_shortcuts):
+                sc2 = sorted_shortcuts[i + 1]
+                k2 = f"<{sc2.get('sqlkey', '')}>"
+                d2 = sc2.get('describe', '无描述')
+                cell2_k = pad_to_width(k2, key_pad)
+                cell2_d = pad_to_width(d2, desc_pad)
+            else:
+                cell2_k = pad_to_width("", key_pad)
+                cell2_d = pad_to_width("", desc_pad)
+                
+            # 打印该行
+            print(f"| {cell1_k} | {cell1_d} || {cell2_k} | {cell2_d} |")
+            print(f"|{separator}|")
     
     def find_shortcuts(self, keyword: str) -> None:
         """搜索快捷SQL"""
@@ -470,11 +550,13 @@ class ShortcutExecutor:
                 print("参数:")
                 for param_config in shortcut['parameters']:
                     required_mark = " (必需)" if param_config.get('required') else " (可选)"
-                    print(f"        {param_config['name']}{required_mark}")
+                    default_mark = f", 默认值: {param_config['default']}" if 'default' in param_config else ""
+                    print(f"        {param_config['name']}{required_mark}{default_mark}")
             # 单参数格式
             elif shortcut.get('parameter'):
                 required_mark = " (必需)" if shortcut.get('required') else " (可选)"
-                print(f"参数:   {shortcut['parameter']}{required_mark}")
+                default_mark = f", 默认值: {shortcut['default']}" if 'default' in shortcut else ""
+                print(f"参数:   {shortcut['parameter']}{required_mark}{default_mark}")
             
             # 完整显示SQL，如果是多行则缩进显示
             sql_lines = shortcut['sql'].strip().split('\n')
