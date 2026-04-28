@@ -34,12 +34,13 @@ class CommandHandler:
     def is_immediate_command(self, command: str) -> bool:
         """
         判断是否为立即执行命令（不需要分号）
-        包括：退出命令、切换命令、内置命令、快捷SQL、SQL文件执行、Shell命令
+        包括：退出命令、切换命令、内置命令、快捷 SQL、SQL 文件执行、Shell 命令
+        注意：load to/from 不再作为立即执行命令，因为它们可能包含多行 SQL
         """
         if not command:
             return False
         
-        # 0. Shell命令（以!开头）
+        # 0. Shell 命令（以!开头）
         if command.strip().startswith('!'):
             return True
             
@@ -50,11 +51,7 @@ class CommandHandler:
         if first_word in ('exit', 'quit', 'switch', 'showsql', 'showdb', 'finddb', 'findsql', 'clear', 'help', 'cd'):
             return True
         
-        # 1.5 数据导出导入命令
-        if cmd_lower.startswith('load to ') or cmd_lower.startswith('load from '):
-            return True
-            
-        # 2. SQL文件执行
+        # 2. SQL 文件执行
         if command.startswith('@'):
             return True
             
@@ -62,7 +59,7 @@ class CommandHandler:
         if self.builtin_commands.is_builtin_command(command):
             return True
             
-        # 4. 快捷SQL
+        # 4. 快捷 SQL
         if self.shortcut_executor.is_shortcut(command):
             return True
             
@@ -198,12 +195,12 @@ class CommandHandler:
         # 获取第一个单词
         first_word = command.split()[0].lower()
         
-        # 常见的SQL关键字（开头）
+        # 常见的 SQL 关键字（开头）
         sql_keywords = {
             'select', 'insert', 'update', 'delete', 'create', 'drop', 'alter',
             'truncate', 'grant', 'revoke', 'commit', 'rollback', 'savepoint',
             'merge', 'call', 'explain', 'analyze', 'with', 'set', 'show',
-            'describe', 'use', 'begin', 'declare', 'exec', 'execute'
+            'describe', 'use', 'begin', 'declare', 'exec', 'execute', 'kill'
         }
         
         return first_word not in sql_keywords
@@ -487,65 +484,84 @@ class CommandHandler:
     
     def _handle_load_to(self, command: str) -> None:
         """处理 load to 命令 (数据导出)"""
-        # 解析命令: load to <filename> <sql>
-        parts = command.split(maxsplit=2)
-        if len(parts) < 3:
-            print("错误: load to 命令格式不正确")
-            print("用法: load to <文件名> <查询SQL>")
-            print("示例: load to output.txt select * from users;")
+        # 解析命令：load to <filename> <sql>
+        # 支持多行 SQL，需要正确解析
+        
+        # 使用正则表达式匹配 "load to" 后面的内容
+        import re
+        
+        # 匹配模式：load to + 空格 + 文件名 + 空格 + SQL(可能包含多行)
+        match = re.match(r'load\s+to\s+(\S+)\s+(.+)', command, re.IGNORECASE | re.DOTALL)
+        
+        if not match:
+            print("错误：load to 命令格式不正确")
+            print("用法：load to <文件名> <查询 SQL>")
+            print("示例：load to output.txt select * from users;")
             return
         
-        filename = parts[2].split(maxsplit=1)[0]  # 获取文件名
-        sql = command[command.lower().index('load to') + 7:].strip()  # 获取完整命令
-        sql = sql.split(maxsplit=1)[1] if len(sql.split(maxsplit=1)) > 1 else ''  # 去掉文件名
+        filename = match.group(1).strip()
+        sql = match.group(2).strip()
+        
+        # 移除 SQL 末尾的分号（如果存在）
+        if sql.endswith(';'):
+            sql = sql[:-1].strip()
         
         if not sql:
-            print("错误: 缺少SQL查询语句")
-            print("用法: load to <文件名> <查询SQL>")
+            print("错误：缺少 SQL 查询语句")
+            print("用法：load to <文件名> <查询 SQL>")
             return
         
         self.data_exporter.export(filename, sql)
     
     def _handle_load_from(self, command: str) -> None:
         """处理 load from 命令 (数据导入)"""
-        # 解析命令: load from <filename> insert into <table> [(<columns>)]
+        # 解析命令：load from <filename> insert into <table> [(<columns>)]
+        # 支持多行 SQL
+        import re
+        
         try:
-            # 提取文件名
-            parts = command.lower().split('insert into')
-            if len(parts) != 2:
-                print("错误: load from 命令格式不正确")
-                print("用法: load from <文件名> insert into <表名> [(<列名列表>)]")
-                print("示例: load from data.txt insert into users")
-                print("示例: load from data.txt insert into users (id, name, email)")
+            # 使用正则表达式匹配
+            # 模式：load from + 空格 + 文件名 + 空格 + INSERT INTO ...
+            match = re.match(r'load\s+from\s+(\S+)\s+(insert\s+into\s+.+)', command, re.IGNORECASE | re.DOTALL)
+            
+            if not match:
+                print("错误：load from 命令格式不正确")
+                print("用法：load from <文件名> insert into <表名> [(<列名列表>)]")
+                print("示例：load from data.txt insert into users")
+                print("示例：load from data.txt insert into users (id, name, email)")
                 return
             
-            # 获取文件名 (从 "load from" 到 "insert into" 之间)
-            filename_part = parts[0].replace('load from', '').strip()
-            filename = filename_part.strip()
+            filename = match.group(1).strip()
+            sql_part = match.group(2).strip()
             
-            # 获取表名和列名，先去除末尾的分号
-            table_part = parts[1].strip().rstrip(';').strip()
+            # 移除末尾的分号（如果存在）
+            if sql_part.endswith(';'):
+                sql_part = sql_part[:-1].strip()
             
-            # 检查是否指定了列名
-            if '(' in table_part and ')' in table_part:
-                # 有列名
-                table_name = table_part[:table_part.index('(')].strip()
-                columns_str = table_part[table_part.index('(')+1:table_part.index(')')].strip()
+            # 提取 INSERT INTO 后面的部分
+            insert_match = re.match(r'insert\s+into\s+(\S+)(?:\s*\(([^)]+)\))?', sql_part, re.IGNORECASE | re.DOTALL)
+            
+            if not insert_match:
+                print("错误：无法解析 INSERT INTO 语句")
+                return
+            
+            table_name = insert_match.group(1).strip()
+            columns_str = insert_match.group(2)
+            
+            columns = None
+            if columns_str:
+                # 解析列名列表
                 columns = [col.strip() for col in columns_str.split(',')]
-            else:
-                # 没有列名
-                table_name = table_part.strip()
-                columns = None
             
             if not filename or not table_name:
-                print("错误: 缺少文件名或表名")
+                print("错误：缺少文件名或表名")
                 return
             
             self.data_importer.import_data(filename, table_name, columns)
             
         except Exception as e:
-            print(f"解析命令失败: {e}")
-            print("用法: load from <文件名> insert into <表名> [(<列名列表>)]")
+            print(f"解析命令失败：{e}")
+            print("用法：load from <文件名> insert into <表名> [(<列名列表>)]")
     
     def _change_directory(self, path: str = None) -> None:
         """改变工作目录"""

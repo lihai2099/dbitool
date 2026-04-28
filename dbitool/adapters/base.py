@@ -86,9 +86,11 @@ class DatabaseAdapter(ABC):
 class CursorWrapper:
     """游标包装器：在读完后自动关闭游标"""
 
-    def __init__(self, cursor):
+    def __init__(self, cursor, prefetched_row=None):
         self._cursor = cursor
         self._closed = False
+        # prefetched_row: 外部已预取的第一行（用于 oracle CTE 的 description 触发场景）
+        self._prefetched_row = prefetched_row
 
     def close(self) -> None:
         if self._closed:
@@ -102,17 +104,30 @@ class CursorWrapper:
     def fetchmany(self, size: int = 1):
         if self._closed:
             return []
-        rows = self._cursor.fetchmany(size)
-        if not rows:
+        result = []
+        # 先消费预取行
+        if self._prefetched_row is not None:
+            result.append(self._prefetched_row)
+            self._prefetched_row = None
+            size -= 1
+        if size > 0:
+            rows = self._cursor.fetchmany(size)
+            result.extend(rows)
+        if not result:
             self.close()
-        return rows
+        return result
 
     def fetchall(self):
         if self._closed:
             return []
+        result = []
+        if self._prefetched_row is not None:
+            result.append(self._prefetched_row)
+            self._prefetched_row = None
         rows = self._cursor.fetchall()
+        result.extend(rows)
         self.close()
-        return rows
+        return result
 
     def __iter__(self):
         return self
@@ -120,6 +135,11 @@ class CursorWrapper:
     def __next__(self):
         if self._closed:
             raise StopIteration
+        # 先消费预取行
+        if self._prefetched_row is not None:
+            row = self._prefetched_row
+            self._prefetched_row = None
+            return row
         row = self._cursor.fetchone()
         if row is None:
             self.close()

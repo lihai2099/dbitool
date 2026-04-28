@@ -125,16 +125,34 @@ class MySQLAdapter(DatabaseAdapter):
             except (KeyboardInterrupt, EOFError):
                 # 如果在输入时被中断，默认回滚
                 print("\n操作取消，已回滚事务")
-                if self.connection:
-                    self.connection.rollback()
+                try:
+                    if self.connection:
+                        self.connection.rollback()
+                    self._has_uncommitted_dml = False
+                except Exception as e:
+                    print(f"警告：回滚失败（连接可能已断开）: {e}")
+                    self._has_uncommitted_dml = False
+            except Exception as e:
+                # 如果提交/回滚失败（可能是连接已断开），清理事务标志
+                print(f"\n警告：事务操作失败（连接可能已断开）: {e}")
+                print("提示：如果连接已断开，无需提交/回滚")
                 self._has_uncommitted_dml = False
         
         if self.cursor:
-            self.cursor.close()
-            self.cursor = None
+            try:
+                self.cursor.close()
+            except Exception as e:
+                print(f"警告：关闭游标失败：{e}")
+            finally:
+                self.cursor = None
+        
         if self.connection:
-            self.connection.close()
-            self.connection = None
+            try:
+                self.connection.close()
+            except Exception as e:
+                print(f"警告：关闭连接失败：{e}")
+            finally:
+                self.connection = None
             
     def set_autocommit(self, enabled: bool) -> None:
         """设置 DML 语句是否自动提交"""

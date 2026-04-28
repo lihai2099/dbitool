@@ -53,7 +53,9 @@ class ShortcutExecutor:
         display_key = shortcut.get('sqlkey', sqlkey)
         
         # 阶段3：检测新格式（多参数）还是旧格式（单参数）
-        if 'parameters' in shortcut:
+        # 注意：需要检查 parameters 的值是否真正有效（不为 None 或空列表），
+        # 避免 "parameters": null 的配置被误判为多参数格式
+        if shortcut.get('parameters'):
             return self._execute_multi_param(shortcut, params_str, display_key, show_sql=show_sql)
         else:
             return self._execute_single_param(shortcut, params_str, display_key, show_sql=show_sql)
@@ -91,7 +93,7 @@ class ShortcutExecutor:
         except Exception as e:
             print(f"执行快捷SQL失败: {e}")
             return False
-    
+
     def _execute_multi_param(self, shortcut: Dict, params_str: str, sqlkey: str, show_sql: bool = False) -> bool:
         """执行多参数快捷SQL"""
         param_configs = shortcut['parameters']
@@ -143,7 +145,7 @@ class ShortcutExecutor:
         except Exception as e:
             print(f"执行快捷SQL失败: {e}")
             return False
-    
+
     def _parse_named_params(self, params_str: str) -> Dict[str, str]:
         """解析命名参数格式: key1=value1 key2=value2"""
         param_values = {}
@@ -173,6 +175,11 @@ class ShortcutExecutor:
     
     def _execute_sql(self, sql: str, show_sql: bool = False) -> bool:
         """执行SQL并显示结果"""
+        # 移除末尾分号（与 SQLExecutor.execute_sql 保持一致，部分 adapter 不接受末尾分号）
+        sql = sql.rstrip().rstrip(';').rstrip()
+        if not sql:
+            return True
+
         if show_sql:
             # 打印要执行的完整SQL
             print("\n" + "=" * 60)
@@ -569,5 +576,6 @@ class ShortcutExecutor:
             print("-" * 60)
         
         print(f"\n找到 {len(matches)} 个匹配的快捷SQL")
+
 
 

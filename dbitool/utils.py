@@ -126,7 +126,14 @@ def check_and_handle_transaction(conn_manager) -> None:
             except (KeyboardInterrupt, EOFError):
                 # 如果在输入时被中断，默认回滚
                 print("\n操作取消，已回滚事务")
-                adapter.rollback()
+                try:
+                    adapter.rollback()
+                except Exception as e:
+                    print(f"警告：回滚失败（连接可能已断开）: {e}")
+            except Exception as e:
+                # 如果提交/回滚失败（可能是连接已断开），清理事务标志
+                print(f"\n警告：事务操作失败（连接可能已断开）: {e}")
+                print("提示：如果连接已断开，无需提交/回滚")
 
 
 def display_width(text: str) -> int:

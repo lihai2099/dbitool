@@ -147,8 +147,17 @@ class OracleBaseAdapter(DatabaseAdapter):
             except (KeyboardInterrupt, EOFError):
                 # 如果在输入时被中断，默认回滚
                 print("\n操作取消，已回滚事务")
-                if self.connection:
-                    self.connection.rollback()
+                try:
+                    if self.connection:
+                        self.connection.rollback()
+                    self._has_uncommitted_dml = False
+                except Exception as e:
+                    print(f"警告：回滚失败（连接可能已断开）: {e}")
+                    self._has_uncommitted_dml = False
+            except Exception as e:
+                # 如果提交/回滚失败（可能是连接已断开），清理事务标志
+                print(f"\n警告：事务操作失败（连接可能已断开）: {e}")
+                print("提示：如果连接已断开，无需提交/回滚")
                 self._has_uncommitted_dml = False
         
         if self.cursor:
@@ -194,12 +203,35 @@ class OracleBaseAdapter(DatabaseAdapter):
         
         # 为每个查询创建新游标，避免游标状态问题
         cursor = self.connection.cursor()
-        cursor.execute(sql, params or ())
+        # 当 params 为 None 或空时，不传参数——避免 oracledb thin 模式下
+        # cursor.execute(sql, ()) 与 cursor.execute(sql) 行为不同的问题
+        # 特别是 CTE (WITH...SELECT) 查询在传入空元组时可能导致 cursor.description 为 None
+        if params:
+            cursor.execute(sql, params)
+        else:
+            cursor.execute(sql)
         
         if cursor.description:
             columns = [col[0] for col in cursor.description]
             # 返回包装后的游标，确保读取结束后关闭
             return columns, CursorWrapper(cursor)
+        
+        # cursor.description 为 None：可能是 oracledb 的延迟填充行为
+        # 对于 CTE (WITH) 或 SELECT 开头的查询，尝试主动 fetch 一行来触发描述符填充
+        sql_stripped = sql.strip().upper()
+        is_query = sql_stripped.startswith('SELECT') or sql_stripped.startswith('WITH')
+        if is_query:
+            try:
+                first_row = cursor.fetchone()
+                if cursor.description:
+                    columns = [col[0] for col in cursor.description]
+                    # 将已取出的第一行包装回去
+                    return columns, CursorWrapper(cursor, prefetched_row=first_row)
+                elif first_row is not None:
+                    # description 仍为 None 但有数据，尽力返回
+                    return [], []
+            except Exception:
+                pass
         
         # 检查语句类型
         sql_upper = sql.strip().upper()
